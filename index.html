@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OrwellOS — Surveillance-Aware Linux</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --green: #00aaff;
+    --green-dim: #0088dd;
+    --green-dark: #002a4a;
+    --green-glow: rgba(0,170,255,0.12);
+    --bg: #050a0d;
+    --bg2: #0a1015;
+    --bg3: #0e1520;
+    --border: rgba(0,170,255,0.18);
+    --border-bright: rgba(0,170,255,0.45);
+    --text: #c8e6d0;
+    --text-dim: #6a9e78;
+    --mono: 'Share Tech Mono', monospace;
+    --sans: 'Exo 2', sans-serif;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.7;
+    overflow-x: hidden;
+  }
+
+  /* scanline overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 3px,
+      rgba(0,0,0,0.18) 3px,
+      rgba(0,0,0,0.18) 4px
+    );
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* noise texture on bg */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 9998;
+    opacity: 0.4;
+  }
+
+  /* NAV */
+  nav {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1rem 2.5rem;
+    background: rgba(5,13,8,0.85);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .nav-logo {
+    font-family: var(--mono);
+    font-size: 1.1rem;
+    color: var(--green);
+    letter-spacing: 0.05em;
+  }
+
+  .nav-logo span { color: var(--text-dim); }
+
+  nav ul { list-style: none; display: flex; gap: 2rem; }
+  nav ul a {
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    color: var(--text-dim);
+    text-decoration: none;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    transition: color 0.2s;
+  }
+  nav ul a:hover { color: var(--green); }
+
+  /* HERO */
+  .hero {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 6rem 2rem 4rem;
+    position: relative;
+  }
+
+  .hero-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 60px 60px;
+    mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, black 30%, transparent 100%);
+    opacity: 0.35;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    color: var(--green);
+    background: var(--green-glow);
+    border: 1px solid var(--border-bright);
+    padding: 0.3rem 0.9rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    margin-bottom: 2rem;
+    animation: fadeDown 0.6s ease both;
+  }
+
+  .badge::before {
+    content: '';
+    width: 6px; height: 6px;
+    background: var(--green);
+    border-radius: 50%;
+    animation: blink 1.4s step-end infinite;
+  }
+
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+  .hero h1 {
+    font-size: clamp(3.5rem, 9vw, 7rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    color: #fff;
+    text-shadow: 0 0 60px rgba(0,170,255,0.3);
+    animation: fadeDown 0.7s 0.1s ease both;
+  }
+
+  .hero h1 em {
+    font-style: normal;
+    color: var(--green);
+  }
+
+  .hero-sub {
+    font-family: var(--mono);
+    font-size: 1rem;
+    color: var(--text-dim);
+    margin: 1.5rem 0 3rem;
+    letter-spacing: 0.05em;
+    animation: fadeDown 0.7s 0.2s ease both;
+  }
+
+  .hero-sub b { color: var(--green); font-weight: 400; }
+
+  .cta-group {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+    justify-content: center;
+    animation: fadeDown 0.7s 0.3s ease both;
+  }
+
+  .btn {
+    font-family: var(--mono);
+    font-size: 0.85rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    text-decoration: none;
+    padding: 0.75rem 2rem;
+    border: 1px solid;
+    transition: all 0.2s;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .btn-primary {
+    background: var(--green);
+    color: var(--bg);
+    border-color: var(--green);
+    font-weight: 600;
+  }
+
+  .btn-primary:hover {
+    background: transparent;
+    color: var(--green);
+    box-shadow: 0 0 20px rgba(0,170,255,0.25);
+  }
+
+  .btn-outline {
+    background: transparent;
+    color: var(--green);
+    border-color: var(--border-bright);
+  }
+
+  .btn-outline:hover {
+    background: var(--green-glow);
+    box-shadow: 0 0 20px rgba(0,170,255,0.15);
+  }
+
+  @keyframes fadeDown {
+    from { opacity:0; transform: translateY(-14px); }
+    to   { opacity:1; transform: translateY(0); }
+  }
+
+  /* TERMINAL BLOCK */
+  .terminal-wrap {
+    margin-top: 4rem;
+    width: 100%;
+    max-width: 620px;
+    animation: fadeDown 0.7s 0.4s ease both;
+  }
+
+  .terminal {
+    background: #020b05;
+    border: 1px solid var(--border-bright);
+    padding: 0;
+    text-align: left;
+  }
+
+  .terminal-bar {
+    background: var(--bg3);
+    padding: 0.5rem 1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .dot.r { background: #ff5f57; }
+  .dot.y { background: #febc2e; }
+  .dot.g { background: #2896ff; }
+
+  .terminal-title {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    color: var(--text-dim);
+    margin-left: auto;
+    margin-right: auto;
+    padding-right: 1.5rem;
+  }
+
+  .terminal-body {
+    padding: 1.25rem 1.5rem;
+    font-family: var(--mono);
+    font-size: 0.82rem;
+    line-height: 2;
+  }
+
+  .t-prompt { color: var(--green); }
+  .t-cmd { color: #fff; }
+  .t-out { color: var(--text-dim); }
+  .t-ok { color: var(--green); }
+  .t-warn { color: #febc2e; }
+
+  .cursor {
+    display: inline-block;
+    width: 8px; height: 1em;
+    background: var(--green);
+    vertical-align: text-bottom;
+    animation: blink 1s step-end infinite;
+  }
+
+  /* SECTIONS */
+  section { padding: 6rem 2rem; position: relative; }
+
+  .container { max-width: 1100px; margin: 0 auto; }
+
+  .section-label {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--green);
+    margin-bottom: 0.75rem;
+  }
+
+  .section-title {
+    font-size: clamp(1.8rem, 4vw, 2.8rem);
+    font-weight: 700;
+    color: #fff;
+    margin-bottom: 1rem;
+    line-height: 1.15;
+  }
+
+  .section-desc {
+    color: var(--text-dim);
+    max-width: 560px;
+    font-size: 1rem;
+  }
+
+  /* ABOUT */
+  .about-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4rem;
+    margin-top: 3.5rem;
+    align-items: center;
+  }
+
+  .about-text p { color: var(--text-dim); margin-bottom: 1.2rem; }
+  .about-text p strong { color: var(--text); }
+
+  .info-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    padding: 1.5rem;
+  }
+
+  .info-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.65rem 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.9rem;
+  }
+
+  .info-row:last-child { border-bottom: none; }
+
+  .info-key {
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    color: var(--text-dim);
+    letter-spacing: 0.05em;
+  }
+
+  .info-val {
+    font-family: var(--mono);
+    font-size: 0.82rem;
+    color: var(--green);
+  }
+
+  /* TOOLS */
+  .tools-section { background: var(--bg2); }
+
+  .tools-section::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 40px 40px;
+    opacity: 0.2;
+  }
+
+  .tools-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1.5rem;
+    margin-top: 3rem;
+  }
+
+  .tool-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    padding: 1.75rem 1.5rem;
+    transition: border-color 0.2s, transform 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .tool-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--green);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.3s;
+  }
+
+  .tool-card:hover { border-color: var(--border-bright); transform: translateY(-3px); }
+  .tool-card:hover::before { transform: scaleX(1); }
+
+  .tool-icon {
+    font-size: 1.8rem;
+    margin-bottom: 1rem;
+  }
+
+  .tool-name {
+    font-family: var(--mono);
+    font-size: 0.95rem;
+    color: var(--green);
+    margin-bottom: 0.5rem;
+  }
+
+  .tool-desc {
+    font-size: 0.85rem;
+    color: var(--text-dim);
+    line-height: 1.6;
+  }
+
+  /* SCREENSHOTS */
+  .screenshots-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.5rem;
+    margin-top: 3rem;
+  }
+
+  .screenshot-slot {
+    aspect-ratio: 16/10;
+    background: var(--bg2);
+    border: 1px dashed var(--border-bright);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    color: var(--text-dim);
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.2s;
+  }
+
+  .screenshot-slot:hover { border-color: var(--green); }
+
+  .screenshot-slot svg {
+    opacity: 0.3;
+  }
+
+  .ss-label { color: var(--text-dim); opacity: 0.6; }
+
+  /* DOWNLOAD */
+  .download-section {
+    text-align: center;
+    background: linear-gradient(to bottom, var(--bg), var(--green-dark), var(--bg));
+  }
+
+  .download-box {
+    max-width: 580px;
+    margin: 3rem auto 0;
+    background: var(--bg2);
+    border: 1px solid var(--border-bright);
+    padding: 3rem 2.5rem;
+  }
+
+  .dl-version {
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    color: var(--text-dim);
+    letter-spacing: 0.1em;
+    margin-bottom: 1.5rem;
+  }
+
+  .dl-name {
+    font-size: 2rem;
+    font-weight: 700;
+    color: #fff;
+    margin-bottom: 0.5rem;
+  }
+
+  .dl-sub {
+    font-family: var(--mono);
+    font-size: 0.85rem;
+    color: var(--text-dim);
+    margin-bottom: 2rem;
+  }
+
+  .dl-meta {
+    display: flex;
+    justify-content: center;
+    gap: 2rem;
+    margin-top: 1.5rem;
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    color: var(--text-dim);
+  }
+
+  .dl-meta span b { color: var(--green); font-weight: 400; }
+
+  /* FOOTER */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 2.5rem 2rem;
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    color: var(--text-dim);
+    letter-spacing: 0.05em;
+  }
+
+  footer a { color: var(--green); text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
+
+  .footer-logo { color: var(--green); font-size: 1rem; margin-bottom: 0.5rem; }
+
+  /* DIVIDER */
+  .divider {
+    width: 60px; height: 1px;
+    background: var(--green);
+    margin: 1.5rem 0;
+    opacity: 0.5;
+  }
+
+  /* RESPONSIVE */
+  @media (max-width: 768px) {
+    nav ul { display: none; }
+    .about-grid { grid-template-columns: 1fr; gap: 2rem; }
+    .screenshots-grid { grid-template-columns: 1fr; }
+    .tools-grid { grid-template-columns: 1fr 1fr; }
+  }
+
+  @media (max-width: 480px) {
+    .tools-grid { grid-template-columns: 1fr; }
+    .hero h1 { font-size: 3rem; }
+  }
+
+  /* scroll animations */
+  .reveal {
+    opacity: 0;
+    transform: translateY(20px);
+    transition: opacity 0.6s ease, transform 0.6s ease;
+  }
+  .reveal.visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-logo">Orwell<span>//</span>OS</div>
+  <ul>
+    <li><a href="#about">About</a></li>
+    <li><a href="#tools">Tools</a></li>
+    <li><a href="#screenshots">Screenshots</a></li>
+    <li><a href="#download">Download</a></li>
+    <li><a href="#author">Author</a></li>
+  </ul>
+</nav>
+
+<!-- HERO -->
+<section class="hero">
+  <div class="hero-grid"></div>
+  <div class="badge">v0.1-alpha · experimental build</div>
+  <h1><em>Orwell</em>OS</h1>
+  <p class="hero-sub">
+    Ubuntu 22.10 · Cybersecurity + <b>Satellite Analysis</b> · Free &amp; Open
+  </p>
+  <div class="cta-group">
+    <a href="#download" class="btn btn-primary">
+      ↓ Download ISO
+    </a>
+    <a href="#about" class="btn btn-outline">
+      Learn More
+    </a>
+  </div>
+
+  <div class="terminal-wrap">
+    <div class="terminal">
+      <div class="terminal-bar">
+        <div class="dot r"></div>
+        <div class="dot y"></div>
+        <div class="dot g"></div>
+        <div class="terminal-title">orwellos ~ bash</div>
+      </div>
+      <div class="terminal-body">
+        <div><span class="t-prompt">user@orwellos:~$ </span><span class="t-cmd">uname -a</span></div>
+        <div class="t-out">Linux orwellos 5.19.0-50-generic #50-Ubuntu SMP x86_64 GNU/Linux</div>
+        <div style="margin-top:0.5rem"><span class="t-prompt">user@orwellos:~$ </span><span class="t-cmd">nmap --version</span></div>
+        <div class="t-ok">[+] Nmap 7.94 — network scanner ready</div>
+        <div style="margin-top:0.5rem"><span class="t-prompt">user@orwellos:~$ </span><span class="t-cmd">gpredict &amp;</span></div>
+        <div class="t-ok">[+] Satellite tracker launched</div>
+        <div style="margin-top:0.5rem"><span class="t-prompt">user@orwellos:~$ </span><span class="t-cmd">gqrx &amp;</span></div>
+        <div class="t-ok">[+] SDR receiver ready on 433.920 MHz</div>
+        <div style="margin-top:0.5rem"><span class="t-prompt">user@orwellos:~$ </span><span class="t-cursor-line"><span class="cursor"></span></span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ABOUT -->
+<section id="about">
+  <div class="container">
+    <div class="section-label">// about the project</div>
+    <h2 class="section-title">Built for those who<br>watch the skies — and the networks.</h2>
+    <div class="divider"></div>
+
+    <div class="about-grid">
+      <div class="about-text reveal">
+        <p>
+          <strong>OrwellOS</strong> is a custom Linux distribution built with Cubic, based on Ubuntu 22.10.
+          It is designed to merge classical cybersecurity analysis tools with satellite monitoring capabilities
+          in a single, ready-to-use environment.
+        </p>
+        <p>
+          The project evolves from a previous initiative called <strong>OrbitGuard</strong>, inheriting its philosophy
+          of combining radio frequency intelligence with network security auditing.
+        </p>
+        <p>
+          This is an early-stage, <strong>experimental release</strong>. OrwellOS is a free and open project,
+          born from curiosity and passion. It is not intended for production use — but for exploration,
+          learning, and contribution.
+        </p>
+        <p>
+          Whether you are a security researcher, a radio amateur, or simply a curious mind,
+          OrwellOS gives you a preconfigured environment to start without the hassle.
+        </p>
+      </div>
+
+      <div class="info-card reveal">
+        <div class="info-row">
+          <span class="info-key">Base System</span>
+          <span class="info-val">Ubuntu 22.10</span>
+        </div>
+        <div class="info-row">
+          <span class="info-key">Build Tool</span>
+          <span class="info-val">Cubic</span>
+        </div>
+        <div class="info-row">
+          <span class="info-key">Status</span>
+          <span class="info-val" style="color:#febc2e;">Experimental / Alpha</span>
+        </div>
+        <div class="info-row">
+          <span class="info-key">License</span>
+          <span class="info-val">Free / Open Source</span>
+        </div>
+        <div class="info-row">
+          <span class="info-key">Predecessor</span>
+          <span class="info-val">OrbitGuard</span>
+        </div>
+        <div class="info-row">
+          <span class="info-key">Focus</span>
+          <span class="info-val">Security + SDR/Satellite</span>
+        </div>
+        <div class="info-row">
+          <span class="info-key">Architecture</span>
+          <span class="info-val">x86_64</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- TOOLS -->
+<section id="tools" class="tools-section">
+  <div class="container">
+    <div class="section-label">// preinstalled tools</div>
+    <h2 class="section-title">Everything you need,<br>out of the box.</h2>
+    <div class="divider"></div>
+    <p class="section-desc">
+      OrwellOS ships with a carefully selected set of tools for both network security
+      and software-defined radio / satellite analysis — no manual setup required.
+    </p>
+
+    <div class="tools-grid">
+      <div class="tool-card reveal">
+        <div class="tool-icon">🔍</div>
+        <div class="tool-name">Nmap</div>
+        <div class="tool-desc">The industry-standard network scanner. Discover hosts, open ports, services and OS fingerprints across any network.</div>
+      </div>
+      <div class="tool-card reveal">
+        <div class="tool-icon">🦈</div>
+        <div class="tool-name">Wireshark</div>
+        <div class="tool-desc">Deep packet inspection and network protocol analysis. Capture and dissect live traffic with full GUI support.</div>
+      </div>
+      <div class="tool-card reveal">
+        <div class="tool-icon">📡</div>
+        <div class="tool-name">GNU Radio</div>
+        <div class="tool-desc">A powerful signal processing toolkit for building software-defined radio systems. Visualize and decode radio signals.</div>
+      </div>
+      <div class="tool-card reveal">
+        <div class="tool-icon">🛰️</div>
+        <div class="tool-name">Gpredict</div>
+        <div class="tool-desc">Real-time satellite tracking and orbital prediction. Monitor the position of hundreds of satellites with live TLE data.</div>
+      </div>
+      <div class="tool-card reveal">
+        <div class="tool-icon">📻</div>
+        <div class="tool-name">GQRX</div>
+        <div class="tool-desc">An SDR receiver application based on GNU Radio. Tune into FM, aviation, amateur radio and satellite downlinks.</div>
+      </div>
+      <div class="tool-card reveal" style="border-style: dashed; opacity: 0.6;">
+        <div class="tool-icon">⚙️</div>
+        <div class="tool-name">More coming</div>
+        <div class="tool-desc">OrwellOS is actively evolving. Additional tools and configurations will be included in future releases.</div>
+      </div>
+    </div>
+  </div>
+</section>
+<!-- SCREENSHOTS -->
+<section id="screenshots">
+  <div class="screenshots-grid">
+    <div class="screenshot-slot reveal">
+      <img src="images/image0.png" alt="OrwellOS Screenshot 01"
+           style="width:100%; height:100%; object-fit:contain;">
+    </div>
+  
+    <div class="screenshot-slot reveal">
+      <img src="images/image1.png" alt="OrwellOS Screenshot 02"
+           style="width:100%; height:100%; object-fit:contain;">
+    </div>
+  
+    <div class="screenshot-slot reveal">
+      <img src="images/image2.png" alt="OrwellOS Screenshot 03"
+           style="width:100%; height:100%; object-fit:contain;">
+    </div>
+  </div>
+</section>
+
+<!-- DOWNLOAD -->
+<section id="download" class="download-section">
+  <div class="container">
+    <div class="section-label" style="text-align:center">// get started</div>
+    <h2 class="section-title" style="text-align:center">Download OrwellOS</h2>
+    <div class="divider" style="margin:1.5rem auto;"></div>
+
+    <div class="download-box reveal">
+      <div class="dl-version">RELEASE · v0.1-alpha · experimental</div>
+      <div class="dl-name">OrwellOS 22.10</div>
+      <div class="dl-sub">Based on Ubuntu 22.10 · x86_64 · Bootable ISO</div>
+      <a href="https://drive.google.com/file/d/1lxXb8lWqXpmU-S4GA8_-PrHknwDPlYYr/view?usp=sharing" class="btn btn-primary" style="display:inline-flex; margin: 0 auto;">
+        ↓ &nbsp;Download ISO from Drive
+      </a>
+      <div class="dl-meta">
+        <span>Format: <b>.iso</b></span>
+        <span>Arch: <b>x86_64</b></span>
+        <span>Status: <b>Alpha</b></span>
+      </div>
+    </div>
+
+    <p style="margin-top:2rem; font-family:var(--mono); font-size:0.78rem; color:var(--text-dim); text-align:center; max-width:480px; margin-left:auto; margin-right:auto; line-height:1.9;">
+      ⚠ This is an early experimental release. Use it for learning and testing purposes.<br>
+      Not recommended for production or critical environments.
+    </p>
+  </div>
+</section>
+
+<!-- AUTHOR -->
+<section id="author" style="text-align:center;">
+  <div class="container">
+    <div class="section-label">// the human behind it</div>
+    <h2 class="section-title">Jamie Joe</h2>
+    <div class="divider" style="margin: 1.5rem auto;"></div>
+    <div style="max-width:560px; margin:0 auto;">
+      <p style="color:var(--text-dim); font-size:1rem; margin-bottom:1.2rem;">
+        OrwellOS is a personal project by <strong style="color:var(--text);">Jamie Joe</strong> —
+        a Linux enthusiast and independent researcher passionate about network security
+        and radio frequency analysis.
+      </p>
+      <p style="color:var(--text-dim); font-size:1rem; margin-bottom:1.2rem;">
+        This distro was born out of curiosity, built in free time, and shared freely
+        with anyone who wants to explore the intersection of cybersecurity and
+        satellite technology. It evolves from an earlier experiment called
+        <strong style="color:var(--text);">OrbitGuard</strong>, and continues to grow
+        as a living, open project.
+      </p>
+      <p style="color:var(--text-dim); font-family:var(--mono); font-size:0.82rem; opacity:0.7; margin-top:1.5rem;">
+        Free software. Open knowledge. No strings attached.
+      </p>
+    </div>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div class="footer-logo">OrwellOS</div>
+  <p>Evolved from the <strong>OrbitGuard</strong> project · Free &amp; Open · <a href="#download">Download</a></p>
+  <p style="margin-top:0.5rem; opacity:0.5;">"Who controls the signal, controls the truth." — Free software, free skies.</p>
+</footer>
+
+<script>
+  const obs = new IntersectionObserver(entries => {
+    entries.forEach((e, i) => {
+      if (e.isIntersecting) {
+        setTimeout(() => e.target.classList.add('visible'), i * 80);
+      }
+    });
+  }, { threshold: 0.1 });
+  document.querySelectorAll('.reveal').forEach(el => obs.observe(el));
+</script>
+
+</body>
+</html>
